@@ -8,8 +8,9 @@ ENV TZ=Asia/Ho_Chi_Minh
 
 WORKDIR /app
 
-# Install system tzdata and set timezone to Vietnam (Asia/Ho_Chi_Minh, GMT+7)
-RUN apt-get update && apt-get install -y --no-install-recommends tzdata \
+# Install system tzdata and CA certificates, and set timezone to Vietnam (Asia/Ho_Chi_Minh, GMT+7)
+RUN apt-get update && apt-get install -y --no-install-recommends tzdata ca-certificates \
+    && update-ca-certificates \
     && ln -fs /usr/share/zoneinfo/Asia/Ho_Chi_Minh /etc/localtime \
     && echo "Asia/Ho_Chi_Minh" > /etc/timezone \
     && rm -rf /var/lib/apt/lists/*

@@ -201,9 +201,27 @@ class AuthChecker:
 
     @staticmethod
     def _detect_provider_hint(host: str, error_msg: str) -> str:
-        """Detects specific error causes for major providers."""
+        """Detects specific error causes for transport issues and major providers."""
         lower_err = error_msg.lower()
         lower_host = host.lower()
+
+        if "esmtp" in lower_err or "postfix" in lower_err or "220 " in lower_err or "smtp" in lower_err:
+            return "Bạn đang kết nối nhầm cổng SMTP (25/465/587 - gửi mail) thay vì cổng IMAP (993 SSL hoặc 143 STARTTLS). Hãy đổi Port về 993 hoặc 143."
+
+        if (
+            "certificate_verify_failed" in lower_err
+            or "certificate verify failed" in lower_err
+            or "unable to get local issuer" in lower_err
+            or "self-signed" in lower_err
+            or "hostname mismatch" in lower_err
+        ):
+            return "Chứng chỉ SSL của máy chủ bị tự ký (self-signed), sai tên miền hoặc thiếu Intermediate CA (rất phổ biến trên Zimbra/cPanel). Hãy chọn mục SSL/TLS sang 'SSL / TLS (Bỏ qua lỗi chứng chỉ - Zimbra/cPanel)' và thử lại."
+
+        if "wrong_version_number" in lower_err or "wrong version number" in lower_err:
+            return "Cổng này không chạy SSL trực tiếp (thường do dùng cổng 143 nhưng chọn SSL, hoặc nhầm cổng SMTP). Hãy chọn Port 993 với SSL/TLS hoặc Port 143 với STARTTLS."
+
+        if "timed out" in lower_err or "connection refused" in lower_err or "getaddrinfo" in lower_err or "nodename" in lower_err:
+            return "Không thể kết nối tới máy chủ/cổng IMAP. Kiểm tra lại tên miền Host, Port (993/143) và Firewall."
 
         if "gmail.com" in lower_host or "google" in lower_host:
             if "application-specific password" in lower_err or "web login required" in lower_err:

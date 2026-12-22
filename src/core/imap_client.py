@@ -1,7 +1,8 @@
+import imaplib
 import ssl
 from typing import List, Optional, Set
 from imapclient import IMAPClient
-from imapclient.exceptions import LoginError, ProtocolError
+from imapclient.exceptions import IMAPClientError, LoginError, ProtocolError
 
 from src.core.models import AccountCredentials, AuthType
 from src.core.oauth2 import M365OAuth2Provider, OAuth2TokenError
@@ -31,16 +32,28 @@ class IMAPClientWrapper:
         self.client: Optional[IMAPClient] = None
         self._capabilities: Set[str] = set()
 
+    @staticmethod
+    def _build_ssl_context(verify_ssl: bool = True) -> ssl.SSLContext:
+        """Builds a TLS 1.2+ SSLContext, using certifi CA bundle when available."""
+        ssl_context = ssl.create_default_context()
+        ssl_context.minimum_version = ssl.TLSVersion.TLSv1_2
+        if verify_ssl:
+            try:
+                import certifi
+                ssl_context.load_verify_locations(cafile=certifi.where())
+            except Exception:
+                pass
+            ssl_context.check_hostname = True
+            ssl_context.verify_mode = ssl.CERT_REQUIRED
+        else:
+            ssl_context.check_hostname = False
+            ssl_context.verify_mode = ssl.CERT_NONE
+        return ssl_context
+
     def connect(self) -> "IMAPClientWrapper":
-        """Establishes SSL connection and performs authentication."""
+        """Establishes SSL/STARTTLS connection and performs authentication."""
         try:
-            # Build secure TLS context enforcing TLS 1.2+
-            ssl_context = None
-            if self.creds.ssl:
-                ssl_context = ssl.create_default_context()
-                ssl_context.minimum_version = ssl.TLSVersion.TLSv1_2
-                ssl_context.check_hostname = True
-                ssl_context.verify_mode = ssl.CERT_REQUIRED
+            ssl_context = self._build_ssl_context(self.creds.verify_ssl) if self.creds.ssl else None
 
             self.client = IMAPClient(
                 host=self.creds.host,
@@ -50,6 +63,16 @@ class IMAPClientWrapper:
                 timeout=self.creds.timeout,
                 use_uid=True,
             )
+
+            # For port 143 (ssl=False), upgrade connection with STARTTLS if advertised
+            if not self.creds.ssl:
+                pre_caps = self.client.capabilities()
+                pre_caps_upper = {
+                    c.decode("latin-1").upper() if isinstance(c, bytes) else str(c).upper()
+                    for c in pre_caps
+                }
+                if "STARTTLS" in pre_caps_upper:
+                    self.client.starttls(ssl_context=self._build_ssl_context(self.creds.verify_ssl))
 
             # Authenticate based on auth type / OAuth2 configuration
             if self.creds.is_oauth2:
@@ -82,7 +105,7 @@ class IMAPClientWrapper:
         except LoginError as e:
             clean_err = self._mask_sensitive(str(e))
             raise IMAPAuthenticationError(f"Login failed for {self.creds.username} on {self.creds.host}: {clean_err}") from None
-        except (ProtocolError, ssl.SSLError, OSError) as e:
+        except (ProtocolError, IMAPClientError, imaplib.IMAP4.error, ssl.SSLError, OSError) as e:
             clean_err = self._mask_sensitive(str(e))
             raise IMAPConnectionError(f"Cannot connect to IMAP host {self.creds.host}:{self.creds.port}: {clean_err}") from None
 

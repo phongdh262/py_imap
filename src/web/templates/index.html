@@ -328,6 +328,7 @@
                                     </span>
                                     <select id="srcSsl">
                                         <option value="true" selected>SSL / TLS (Bắt buộc)</option>
+                                        <option value="ssl_no_verify">SSL / TLS (Bỏ qua lỗi chứng chỉ - Zimbra/cPanel)</option>
                                         <option value="false">STARTTLS / Plain</option>
                                     </select>
                                 </div>
@@ -509,6 +510,7 @@
                                     </span>
                                     <select id="dstSsl">
                                         <option value="true" selected>SSL / TLS (Bắt buộc)</option>
+                                        <option value="ssl_no_verify">SSL / TLS (Bỏ qua lỗi chứng chỉ - Zimbra/cPanel)</option>
                                         <option value="false">STARTTLS / Plain</option>
                                     </select>
                                 </div>
@@ -940,6 +942,7 @@
                                     </span>
                                     <select id="batchSrcSsl">
                                         <option value="true" selected>SSL / TLS (Bắt buộc)</option>
+                                        <option value="ssl_no_verify">SSL / TLS (Bỏ qua lỗi chứng chỉ - Zimbra/cPanel)</option>
                                         <option value="false">STARTTLS / Plain</option>
                                     </select>
                                 </div>
@@ -1064,6 +1067,7 @@
                                     </span>
                                     <select id="batchDstSsl">
                                         <option value="true" selected>SSL / TLS (Bắt buộc)</option>
+                                        <option value="ssl_no_verify">SSL / TLS (Bỏ qua lỗi chứng chỉ - Zimbra/cPanel)</option>
                                         <option value="false">STARTTLS / Plain</option>
                                     </select>
                                 </div>
@@ -1260,6 +1264,7 @@
                                     </span>
                                     <select id="singleAuthSsl">
                                         <option value="true" selected>SSL / TLS (Bắt buộc)</option>
+                                        <option value="ssl_no_verify">SSL / TLS (Bỏ qua lỗi chứng chỉ - Zimbra/cPanel)</option>
                                         <option value="false">STARTTLS / Plain</option>
                                     </select>
                                 </div>
@@ -1364,6 +1369,7 @@
                                     </span>
                                     <select id="batchAuthSsl">
                                         <option value="true" selected>SSL / TLS (993)</option>
+                                        <option value="ssl_no_verify">SSL / TLS (Bỏ qua lỗi chứng chỉ - Zimbra/cPanel)</option>
                                         <option value="false">STARTTLS / Plain (143)</option>
                                     </select>
                                 </div>
@@ -1519,6 +1525,7 @@
                                     <label for="scanSingleSsl">Giao thức bảo mật</label>
                                     <select id="scanSingleSsl">
                                         <option value="ssl" selected>SSL / TLS (Cổng 993 - Khuyên dùng)</option>
+                                        <option value="ssl_no_verify">SSL / TLS (Bỏ qua lỗi chứng chỉ - Zimbra/cPanel)</option>
                                         <option value="starttls">STARTTLS (Cổng 143)</option>
                                         <option value="none">Không mã hóa (Plaintext 143)</option>
                                     </select>
@@ -1614,6 +1621,10 @@
                                     <label class="checkbox-label">
                                         <input type="checkbox" id="scanBatchSsl" checked>
                                         <span>Sử dụng kết nối bảo mật SSL/TLS</span>
+                                    </label>
+                                    <label class="checkbox-label" style="margin-top: 6px;">
+                                        <input type="checkbox" id="scanBatchIgnoreSsl">
+                                        <span>Bỏ qua lỗi chứng chỉ SSL (Zimbra/cPanel)</span>
                                     </label>
                                 </div>
                                 <div class="form-group col-span-2">
@@ -3179,6 +3190,6 @@ user2@old-domain.com,SecretPass123!,user2@new-domain.com,NewPass456!</code></pre
         </div>
     </div>
 
-    <script src="/static/app.js?v=4.3.0"></script>
+    <script src="/static/app.js?v=4.4.0"></script>
 </body>
 </html>

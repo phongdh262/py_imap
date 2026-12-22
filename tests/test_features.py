@@ -479,6 +479,92 @@ class TestCoreFeatures(unittest.TestCase):
             mock_imap.login.assert_called_once_with("u@zimbra.vn", "MyPassword123")
             mock_imap.oauth2_login.assert_not_called()
 
+    def test_imap_client_verify_ssl_false_and_starttls(self):
+        """Kiểm tra tùy chọn verify_ssl=False cho Zimbra/cPanel và tự nâng cấp STARTTLS trên cổng 143."""
+        import ssl
+        from src.core.imap_client import IMAPClientWrapper
+        from src.core.models import AccountCredentials
+
+        # 1. ssl=True, verify_ssl=False -> check_hostname=False, verify_mode=CERT_NONE
+        creds_no_verify = AccountCredentials(
+            host="mail.vinfastviethan.com.vn",
+            port=993,
+            ssl=True,
+            verify_ssl=False,
+            username="u@vinfastviethan.com.vn",
+            password="Secret",
+        )
+        with patch("src.core.imap_client.IMAPClient") as mock_imap_cls:
+            mock_imap = MagicMock()
+            mock_imap.capabilities.return_value = [b"IMAP4REV1", b"AUTH=PLAIN"]
+            mock_imap_cls.return_value = mock_imap
+
+            IMAPClientWrapper(creds_no_verify).connect()
+            _, kwargs = mock_imap_cls.call_args
+            ssl_ctx = kwargs["ssl_context"]
+            self.assertIsNotNone(ssl_ctx)
+            self.assertFalse(ssl_ctx.check_hostname)
+            self.assertEqual(ssl_ctx.verify_mode, ssl.CERT_NONE)
+            self.assertEqual(ssl_ctx.minimum_version, ssl.TLSVersion.TLSv1_2)
+
+        # 2. ssl=False (port 143) -> gọi starttls() khi server hỗ trợ STARTTLS
+        creds_starttls = AccountCredentials(
+            host="mail.vinfastviethan.com.vn",
+            port=143,
+            ssl=False,
+            verify_ssl=True,
+            username="u@vinfastviethan.com.vn",
+            password="Secret",
+        )
+        with patch("src.core.imap_client.IMAPClient") as mock_imap_cls:
+            mock_imap = MagicMock()
+            mock_imap.capabilities.return_value = [b"IMAP4REV1", b"STARTTLS", b"AUTH=PLAIN"]
+            mock_imap_cls.return_value = mock_imap
+
+            IMAPClientWrapper(creds_starttls).connect()
+            mock_imap.starttls.assert_called_once()
+            _, st_kwargs = mock_imap.starttls.call_args
+            self.assertTrue(st_kwargs["ssl_context"].check_hostname)
+            self.assertEqual(st_kwargs["ssl_context"].verify_mode, ssl.CERT_REQUIRED)
+            mock_imap.login.assert_called_once_with("u@vinfastviethan.com.vn", "Secret")
+
+    def test_auth_checker_hints_for_ssl_and_smtp_port(self):
+        """Kiểm tra AuthChecker gợi ý chính xác cho lỗi chứng chỉ SSL và lỗi nhầm cổng SMTP Postfix."""
+        import imaplib
+        from src.core.auth_checker import AuthChecker
+        from src.core.imap_client import IMAPClientWrapper, IMAPConnectionError
+        from src.core.models import AccountCredentials
+
+        ssl_hint = AuthChecker._detect_provider_hint(
+            "mail.vinfastviethan.com.vn",
+            "Cannot connect to IMAP host mail.vinfastviethan.com.vn:993: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1011)",
+        )
+        self.assertIn("Zimbra/cPanel", ssl_hint)
+        self.assertIn("Bỏ qua lỗi chứng chỉ", ssl_hint)
+
+        smtp_hint = AuthChecker._detect_provider_hint(
+            "mail.vinfastviethan.com.vn",
+            "unexpected response: b'220 mail.vinfastviethan.com.vn ESMTP Postfix'",
+        )
+        self.assertIn("SMTP", smtp_hint)
+        self.assertIn("993", smtp_hint)
+
+        creds = AccountCredentials(
+            host="mail.vinfastviethan.com.vn",
+            port=25,
+            ssl=False,
+            username="u@vinfastviethan.com.vn",
+            password="Secret",
+        )
+        with patch("src.core.imap_client.IMAPClient") as mock_imap_cls:
+            mock_imap_cls.side_effect = imaplib.IMAP4.error("unexpected response: b'220 mail.vinfastviethan.com.vn ESMTP Postfix'")
+            with self.assertRaises(IMAPConnectionError):
+                IMAPClientWrapper(creds).connect()
+
+            result = AuthChecker().check_single(creds)
+            self.assertFalse(result.is_valid)
+            self.assertIn("SMTP", result.provider_hint)
+
 
 if __name__ == "__main__":
     unittest.main()

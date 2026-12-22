@@ -403,11 +403,21 @@ function setTargetAuthType(target, authType) {
     }
 }
 
+function parseSslSelect(selectEl) {
+    const val = selectEl ? selectEl.value : "true";
+    if (val === "ssl_no_verify") {
+        return { ssl: true, verify_ssl: false };
+    }
+    if (val === "true" || val === "ssl") {
+        return { ssl: true, verify_ssl: true };
+    }
+    return { ssl: false, verify_ssl: true };
+}
+
 function buildCredsFromPrefix(prefix, timeout = 60) {
     const host = document.getElementById(`${prefix}Host`)?.value.trim() || "";
     const port = parseInt(document.getElementById(`${prefix}Port`)?.value) || 993;
-    const sslVal = document.getElementById(`${prefix}Ssl`)?.value;
-    const ssl = sslVal === "true" || sslVal === "ssl";
+    const { ssl, verify_ssl } = parseSslSelect(document.getElementById(`${prefix}Ssl`));
     const username = document.getElementById(`${prefix}User`)?.value.trim() || "";
     const password = document.getElementById(`${prefix}Pass`)?.value || "";
     const authSelectId = prefix === "singleAuth" ? "singleAuthType" : `${prefix}AuthType`;
@@ -422,6 +432,7 @@ function buildCredsFromPrefix(prefix, timeout = 60) {
         host,
         port,
         ssl,
+        verify_ssl,
         username,
         password: isOAuth ? null : (password || null),
         auth_type,
@@ -1201,7 +1212,7 @@ function initDropZone() {
 
             const srcHost = document.getElementById("batchSrcHost") ? document.getElementById("batchSrcHost").value.trim() : "";
             const srcPort = document.getElementById("batchSrcPort") ? parseInt(document.getElementById("batchSrcPort").value) : 993;
-            const srcSsl = document.getElementById("batchSrcSsl") ? document.getElementById("batchSrcSsl").value === "true" : true;
+            const { ssl: srcSsl, verify_ssl: srcVerifySsl } = parseSslSelect(document.getElementById("batchSrcSsl"));
 
             if (!srcHost) {
                 showToast("Vui lòng nhập Host máy chủ nguồn!", "error");
@@ -1220,6 +1231,7 @@ function initDropZone() {
                         source_host: srcHost,
                         source_port: srcPort,
                         source_ssl: srcSsl,
+                        source_verify_ssl: srcVerifySsl,
                         ...buildBatchOAuthFields("batchSrc", "source"),
                         accounts: parsedCsvData,
                     }),
@@ -1259,11 +1271,11 @@ function initDropZone() {
 
             const srcHost = document.getElementById("batchSrcHost") ? document.getElementById("batchSrcHost").value.trim() : "";
             const srcPort = document.getElementById("batchSrcPort") ? parseInt(document.getElementById("batchSrcPort").value) : 993;
-            const srcSsl = document.getElementById("batchSrcSsl") ? document.getElementById("batchSrcSsl").value === "true" : true;
+            const { ssl: srcSsl, verify_ssl: srcVerifySsl } = parseSslSelect(document.getElementById("batchSrcSsl"));
 
             const dstHost = document.getElementById("batchDstHost") ? document.getElementById("batchDstHost").value.trim() : "";
             const dstPort = document.getElementById("batchDstPort") ? parseInt(document.getElementById("batchDstPort").value) : 993;
-            const dstSsl = document.getElementById("batchDstSsl") ? document.getElementById("batchDstSsl").value === "true" : true;
+            const { ssl: dstSsl, verify_ssl: dstVerifySsl } = parseSslSelect(document.getElementById("batchDstSsl"));
 
             if (!srcHost) {
                 showToast("Vui lòng nhập Host máy chủ nguồn!", "error");
@@ -1288,10 +1300,12 @@ function initDropZone() {
                         source_host: srcHost,
                         source_port: srcPort,
                         source_ssl: srcSsl,
+                        source_verify_ssl: srcVerifySsl,
                         ...buildBatchOAuthFields("batchSrc", "source"),
                         dest_host: dstHost,
                         dest_port: dstPort,
                         dest_ssl: dstSsl,
+                        dest_verify_ssl: dstVerifySsl,
                         ...buildBatchOAuthFields("batchDst", "dest"),
                         accounts: parsedCsvData,
                         sanitize_accents: sanitizeAccents,
@@ -2889,7 +2903,7 @@ async function runBatchAuthCheck() {
     }
     const host = document.getElementById("batchAuthHost")?.value.trim();
     const port = parseInt(document.getElementById("batchAuthPort")?.value) || 993;
-    const ssl = document.getElementById("batchAuthSsl")?.value === "true";
+    const { ssl, verify_ssl } = parseSslSelect(document.getElementById("batchAuthSsl"));
 
     if (!host) {
         showToast("Vui lòng nhập Host máy chủ IMAP kiểm tra", "error");
@@ -2919,6 +2933,7 @@ async function runBatchAuthCheck() {
             source_host: host,
             source_port: port,
             source_ssl: ssl,
+            source_verify_ssl: verify_ssl,
             ...buildBatchOAuthFields("batchAuth", "source"),
             accounts: parsedAuthCsvData.map(r => ({
                 email: r.email,
@@ -3288,7 +3303,11 @@ function initScanStorageTab() {
 
             if (srcHost) srcHost.value = currentSingleScannedCreds.host;
             if (srcPort) srcPort.value = currentSingleScannedCreds.port;
-            if (srcSsl) srcSsl.value = currentSingleScannedCreds.ssl ? "true" : "false";
+            if (srcSsl) {
+                srcSsl.value = currentSingleScannedCreds.ssl
+                    ? (currentSingleScannedCreds.verify_ssl === false ? "ssl_no_verify" : "true")
+                    : "false";
+            }
             if (srcUser) srcUser.value = currentSingleScannedCreds.username;
             if (srcPass) srcPass.value = currentSingleScannedCreds.password || "";
             if (srcAuthType) {
@@ -3452,6 +3471,8 @@ function initScanStorageTab() {
             const host = document.getElementById("scanBatchHost")?.value.trim();
             const port = parseInt(document.getElementById("scanBatchPort")?.value) || 993;
             const ssl = document.getElementById("scanBatchSsl")?.checked ?? true;
+            const ignoreSsl = document.getElementById("scanBatchIgnoreSsl")?.checked ?? false;
+            const verify_ssl = !ignoreSsl;
 
             if (!host) {
                 showToast("Vui lòng nhập Máy chủ IMAP chung", "error");
@@ -3483,6 +3504,7 @@ function initScanStorageTab() {
                         source_host: host,
                         source_port: port,
                         source_ssl: ssl,
+                        source_verify_ssl: verify_ssl,
                         ...buildBatchOAuthFields("scanBatch", "source"),
                         accounts: accounts
                     })
@@ -3587,6 +3609,7 @@ function initScanStorageTab() {
             const host = document.getElementById("scanBatchHost")?.value.trim();
             const port = document.getElementById("scanBatchPort")?.value.trim();
             const ssl = document.getElementById("scanBatchSsl")?.checked;
+            const ignoreSsl = document.getElementById("scanBatchIgnoreSsl")?.checked ?? false;
             const authType = document.getElementById("scanBatchAuthType")?.value || "PLAIN";
             const tenantId = document.getElementById("scanBatchTenantId")?.value.trim() || "";
             const clientId = document.getElementById("scanBatchClientId")?.value.trim() || "";
@@ -3595,7 +3618,11 @@ function initScanStorageTab() {
 
             if (host && document.getElementById("batchSrcHost")) document.getElementById("batchSrcHost").value = host;
             if (port && document.getElementById("batchSrcPort")) document.getElementById("batchSrcPort").value = port;
-            if (document.getElementById("batchSrcSsl")) document.getElementById("batchSrcSsl").value = ssl ? "true" : "false";
+            if (document.getElementById("batchSrcSsl")) {
+                document.getElementById("batchSrcSsl").value = ssl
+                    ? (ignoreSsl ? "ssl_no_verify" : "true")
+                    : "false";
+            }
 
             const batchSrcAuthType = document.getElementById("batchSrcAuthType");
             if (batchSrcAuthType) {

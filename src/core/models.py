@@ -13,6 +13,7 @@ class AccountCredentials(BaseModel):
     host: str
     port: int = 993
     ssl: bool = True
+    verify_ssl: bool = True
     username: str
     password: Optional[str] = None
     auth_type: AuthType = AuthType.PLAIN

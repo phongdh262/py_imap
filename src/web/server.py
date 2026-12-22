@@ -122,6 +122,7 @@ class BatchCheckRequest(BaseModel):
     source_host: Optional[str] = None
     source_port: Optional[int] = 993
     source_ssl: Optional[bool] = True
+    source_verify_ssl: Optional[bool] = True
     source_auth_type: Optional[str] = "PLAIN"
     source_oauth2_token: Optional[str] = None
     source_tenant_id: Optional[str] = None
@@ -130,6 +131,7 @@ class BatchCheckRequest(BaseModel):
     dest_host: Optional[str] = None
     dest_port: Optional[int] = 993
     dest_ssl: Optional[bool] = True
+    dest_verify_ssl: Optional[bool] = True
     dest_auth_type: Optional[str] = "PLAIN"
     dest_oauth2_token: Optional[str] = None
     dest_tenant_id: Optional[str] = None
@@ -142,6 +144,7 @@ class BatchMigrateRequest(BaseModel):
     source_host: Optional[str] = None
     source_port: Optional[int] = 993
     source_ssl: Optional[bool] = True
+    source_verify_ssl: Optional[bool] = True
     source_auth_type: Optional[str] = "PLAIN"
     source_oauth2_token: Optional[str] = None
     source_tenant_id: Optional[str] = None
@@ -150,6 +153,7 @@ class BatchMigrateRequest(BaseModel):
     dest_host: Optional[str] = None
     dest_port: Optional[int] = 993
     dest_ssl: Optional[bool] = True
+    dest_verify_ssl: Optional[bool] = True
     dest_auth_type: Optional[str] = "PLAIN"
     dest_oauth2_token: Optional[str] = None
     dest_tenant_id: Optional[str] = None
@@ -172,6 +176,13 @@ def _build_credentials_from_row(row: Dict[str, Any], prefix: str, req: Any) -> A
         str(ssl_val).lower() in ("true", "1")
         if ssl_val is not None
         else (req_ssl if req_ssl is not None else True)
+    )
+    verify_ssl_val = row.get(f"{prefix}_verify_ssl")
+    req_verify_ssl = getattr(req, f"{prefix}_verify_ssl", True)
+    verify_ssl_flag = (
+        str(verify_ssl_val).lower() in ("true", "1")
+        if verify_ssl_val is not None
+        else (req_verify_ssl if req_verify_ssl is not None else True)
     )
 
     if is_src:
@@ -248,6 +259,7 @@ def _build_credentials_from_row(row: Dict[str, Any], prefix: str, req: Any) -> A
         host=host,
         port=port,
         ssl=ssl_flag,
+        verify_ssl=verify_ssl_flag,
         username=user,
         password=pwd or None,
         auth_type=auth_type,
