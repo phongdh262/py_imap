@@ -188,47 +188,61 @@ def _build_credentials_from_row(row: Dict[str, Any], prefix: str, req: Any) -> A
             or row.get("password")
             or row.get("pass")
             or ""
-        ).strip()
+        )
     else:
         user = (row.get("dest_user") or row.get("dest_email") or "").strip()
-        pwd = (row.get("dest_password") or row.get("dest_pass") or "").strip()
+        pwd = row.get("dest_password") or row.get("dest_pass") or ""
 
-    auth_raw = (
+    req_auth_raw = (getattr(req, f"{prefix}_auth_type", None) or "PLAIN").strip().upper()
+    row_auth_raw = (
         row.get(f"{prefix}_auth_type")
         or (row.get("auth_type") if is_src else None)
-        or getattr(req, f"{prefix}_auth_type", None)
-        or "PLAIN"
+        or ""
     ).strip().upper()
+    effective_auth_raw = row_auth_raw or req_auth_raw
 
-    oauth2_token = (
+    row_oauth2_token = (
         row.get(f"{prefix}_oauth2_token")
         or (row.get("oauth2_token") if is_src else None)
-        or getattr(req, f"{prefix}_oauth2_token", None)
         or ""
     ).strip() or None
-
-    tenant_id = (
+    row_tenant_id = (
         row.get(f"{prefix}_tenant_id")
         or (row.get("tenant_id") if is_src else None)
-        or getattr(req, f"{prefix}_tenant_id", None)
         or ""
     ).strip() or None
-
-    client_id = (
+    row_client_id = (
         row.get(f"{prefix}_client_id")
         or (row.get("client_id") if is_src else None)
-        or getattr(req, f"{prefix}_client_id", None)
         or ""
     ).strip() or None
-
-    client_secret = (
+    row_client_secret = (
         row.get(f"{prefix}_client_secret")
         or (row.get("client_secret") if is_src else None)
-        or getattr(req, f"{prefix}_client_secret", None)
         or ""
     ).strip() or None
 
-    auth_type = AuthType.XOAUTH2 if (auth_raw == "XOAUTH2" or oauth2_token or (tenant_id and client_id and client_secret)) else AuthType.PLAIN
+    has_row_oauth = bool(row_oauth2_token or (row_tenant_id and row_client_id and row_client_secret))
+    use_oauth2 = effective_auth_raw == "XOAUTH2" or (not pwd and has_row_oauth)
+
+    if use_oauth2:
+        if req_auth_raw == "XOAUTH2":
+            oauth2_token = row_oauth2_token or (getattr(req, f"{prefix}_oauth2_token", None) or "").strip() or None
+            tenant_id = row_tenant_id or (getattr(req, f"{prefix}_tenant_id", None) or "").strip() or None
+            client_id = row_client_id or (getattr(req, f"{prefix}_client_id", None) or "").strip() or None
+            client_secret = row_client_secret or (getattr(req, f"{prefix}_client_secret", None) or "").strip() or None
+        else:
+            oauth2_token = row_oauth2_token
+            tenant_id = row_tenant_id
+            client_id = row_client_id
+            client_secret = row_client_secret
+        auth_type = AuthType.XOAUTH2
+    else:
+        oauth2_token = None
+        tenant_id = None
+        client_id = None
+        client_secret = None
+        auth_type = AuthType.PLAIN
 
     return AccountCredentials(
         host=host,

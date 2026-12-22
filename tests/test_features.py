@@ -383,6 +383,102 @@ class TestCoreFeatures(unittest.TestCase):
             mock_imap.oauth2_login.assert_any_call("ceo@company.com", "cached-expired-token")
             mock_imap.oauth2_login.assert_called_with("ceo@company.com", "fresh-new-token")
 
+    def test_plain_auth_not_hijacked_by_stray_oauth2_fields(self):
+        """Đảm bảo tài khoản Zimbra/cPanel dùng PLAIN + mật khẩu không bị ép sang XOAUTH2 khi trình duyệt autofill field OAuth2."""
+        from src.core.imap_client import IMAPClientWrapper
+        from src.core.models import AccountCredentials
+
+        creds = AccountCredentials(
+            host="mail.zimbra.vn",
+            port=993,
+            username="u@zimbra.vn",
+            password="MyPassword123",
+            auth_type="PLAIN",
+            oauth2_token="browser-autofilled",
+            client_secret="autofilled",
+        )
+        self.assertFalse(creds.is_oauth2)
+        self.assertTrue(creds.has_valid_auth())
+
+        with patch("src.core.imap_client.IMAPClient") as mock_imap_cls:
+            mock_imap = MagicMock()
+            mock_imap.capabilities.return_value = [b"IMAP4REV1", b"AUTH=PLAIN"]
+            mock_imap_cls.return_value = mock_imap
+
+            wrapper = IMAPClientWrapper(creds)
+            wrapper.connect()
+
+            mock_imap.login.assert_called_once_with("u@zimbra.vn", "MyPassword123")
+            mock_imap.oauth2_login.assert_not_called()
+
+        # Đảm bảo tương thích ngược: không có password nhưng có oauth2_token thì vẫn nhận diện OAuth2
+        oauth_only = AccountCredentials(
+            host="outlook.office365.com",
+            port=993,
+            username="u@m365.com",
+            oauth2_token="real-token",
+        )
+        self.assertTrue(oauth_only.is_oauth2)
+        self.assertTrue(oauth_only.has_valid_auth())
+
+    def test_batch_row_builder_plain_ignores_shared_oauth2_autofill(self):
+        """Đảm bảo _build_credentials_from_row bỏ qua giá trị OAuth2 autofill dùng chung khi source_auth_type=PLAIN."""
+        from src.core.models import AuthType
+        from src.web.server import BatchCheckRequest, _build_credentials_from_row
+
+        req = BatchCheckRequest(
+            source_host="mail.cpanel.vn",
+            source_auth_type="PLAIN",
+            source_oauth2_token="autofilled",
+            source_tenant_id="t",
+            source_client_id="c",
+            source_client_secret="s",
+            accounts=[],
+        )
+        row = {"email": "a@cpanel.vn", "password": "Pass 123 "}
+        creds = _build_credentials_from_row(row, "source", req)
+
+        self.assertEqual(creds.auth_type, AuthType.PLAIN)
+        self.assertFalse(creds.is_oauth2)
+        self.assertIsNone(creds.oauth2_token)
+        self.assertIsNone(creds.tenant_id)
+        self.assertIsNone(creds.client_id)
+        self.assertIsNone(creds.client_secret)
+        self.assertEqual(creds.password, "Pass 123 ")
+
+    def test_check_password_api_plain_with_stray_oauth2_uses_login(self):
+        """Đảm bảo /api/check-password với auth_type=PLAIN và password hợp lệ luôn gọi IMAPClient.login."""
+        from fastapi.testclient import TestClient
+        from src.web.server import app
+
+        os.environ["ENABLE_WEB_AUTH"] = "false"
+        client = TestClient(app)
+
+        with patch("src.core.imap_client.IMAPClient") as mock_imap_cls:
+            mock_imap = MagicMock()
+            mock_imap.capabilities.return_value = [b"IMAP4REV1", b"AUTH=PLAIN"]
+            mock_imap_cls.return_value = mock_imap
+
+            resp = client.post(
+                "/api/check-password",
+                json={
+                    "host": "mail.zimbra.vn",
+                    "port": 993,
+                    "ssl": True,
+                    "username": "u@zimbra.vn",
+                    "password": "MyPassword123",
+                    "auth_type": "PLAIN",
+                    "oauth2_token": "browser-autofilled",
+                    "client_secret": "autofilled",
+                },
+            )
+
+            self.assertEqual(resp.status_code, 200)
+            data = resp.json()
+            self.assertTrue(data["is_valid"])
+            mock_imap.login.assert_called_once_with("u@zimbra.vn", "MyPassword123")
+            mock_imap.oauth2_login.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

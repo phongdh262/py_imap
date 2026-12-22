@@ -343,6 +343,7 @@ function applyProviderPreset(target, provider) {
         setTargetAuthType(target, "PLAIN");
         if (hintText) hintText.textContent = `cPanel: Mặc định mail.${domain} (Port 993 SSL)`;
     } else if (provider === "custom") {
+        setTargetAuthType(target, "PLAIN");
         if (hintText) hintText.textContent = "";
     }
 
@@ -371,7 +372,12 @@ function initAuthTypeSwitchers() {
             const passEl = passGroupId ? document.getElementById(passGroupId) : null;
             const oauthEl = oauthGroupId ? document.getElementById(oauthGroupId) : null;
             if (passEl) passEl.style.display = isOAuth ? "none" : "";
-            if (oauthEl) oauthEl.style.display = isOAuth ? "block" : "none";
+            if (oauthEl) {
+                oauthEl.style.display = isOAuth ? "block" : "none";
+                oauthEl.querySelectorAll("input").forEach((inp) => {
+                    inp.disabled = !isOAuth;
+                });
+            }
         };
         sel.addEventListener("change", sync);
         sync();
@@ -403,26 +409,40 @@ function buildCredsFromPrefix(prefix, timeout = 60) {
     const sslVal = document.getElementById(`${prefix}Ssl`)?.value;
     const ssl = sslVal === "true" || sslVal === "ssl";
     const username = document.getElementById(`${prefix}User`)?.value.trim() || "";
-    const password = document.getElementById(`${prefix}Pass`)?.value.trim() || "";
+    const password = document.getElementById(`${prefix}Pass`)?.value || "";
     const authSelectId = prefix === "singleAuth" ? "singleAuthType" : `${prefix}AuthType`;
     const auth_type = document.getElementById(authSelectId)?.value || "PLAIN";
-    const tenant_id = document.getElementById(`${prefix}TenantId`)?.value.trim() || null;
-    const client_id = document.getElementById(`${prefix}ClientId`)?.value.trim() || null;
-    const client_secret = document.getElementById(`${prefix}ClientSecret`)?.value.trim() || null;
-    const oauth2_token = document.getElementById(`${prefix}Oauth2Token`)?.value.trim() || null;
+    const isOAuth = auth_type === "XOAUTH2";
+    const tenant_id = isOAuth ? (document.getElementById(`${prefix}TenantId`)?.value.trim() || null) : null;
+    const client_id = isOAuth ? (document.getElementById(`${prefix}ClientId`)?.value.trim() || null) : null;
+    const client_secret = isOAuth ? (document.getElementById(`${prefix}ClientSecret`)?.value.trim() || null) : null;
+    const oauth2_token = isOAuth ? (document.getElementById(`${prefix}Oauth2Token`)?.value.trim() || null) : null;
 
     return {
         host,
         port,
         ssl,
         username,
-        password: password || null,
+        password: isOAuth ? null : (password || null),
         auth_type,
         tenant_id,
         client_id,
         client_secret,
         oauth2_token,
         timeout,
+    };
+}
+
+function buildBatchOAuthFields(prefix, payloadPrefix) {
+    const authSelectId = prefix === "batchAuth" ? "batchAuthType" : `${prefix}AuthType`;
+    const authType = document.getElementById(authSelectId)?.value || "PLAIN";
+    const isOAuth = authType === "XOAUTH2";
+    return {
+        [`${payloadPrefix}_auth_type`]: authType,
+        [`${payloadPrefix}_tenant_id`]: isOAuth ? (document.getElementById(`${prefix}TenantId`)?.value.trim() || null) : null,
+        [`${payloadPrefix}_client_id`]: isOAuth ? (document.getElementById(`${prefix}ClientId`)?.value.trim() || null) : null,
+        [`${payloadPrefix}_client_secret`]: isOAuth ? (document.getElementById(`${prefix}ClientSecret`)?.value.trim() || null) : null,
+        [`${payloadPrefix}_oauth2_token`]: isOAuth ? (document.getElementById(`${prefix}Oauth2Token`)?.value.trim() || null) : null,
     };
 }
 
@@ -476,10 +496,12 @@ function initSingleAccountTab() {
                 appendTerminalLog(`[AUTH OK] Nguồn ${payload.username} hợp lệ, Latency: ${data.latency_ms}ms`, "success");
             } else {
                 CyberAudio.playError();
-                const reason = data.provider_hint || data.error_reason || (data.detail || "Sai mật khẩu hoặc chưa bật IMAP");
+                const detail = data.error_reason || data.detail || "Sai mật khẩu hoặc chưa bật IMAP";
+                const hintSuffix = data.provider_hint && data.provider_hint !== detail ? ` — ${data.provider_hint}` : "";
+                const reason = detail + hintSuffix;
                 btn.textContent = "✗ Không Hợp Lệ";
                 if (hint) {
-                    hint.innerHTML = `<span style="color:var(--danger-text); font-weight:600;">✗ Thất bại: ${reason}</span>`;
+                    hint.innerHTML = `<span style="color:var(--danger-text); font-weight:600;">✗ Thất bại: ${escapeHtml(reason)}</span>`;
                 }
                 showToast(`Thất bại: ${reason}`, "error");
                 appendTerminalLog(`[AUTH FAILED] Nguồn ${payload.username} thất bại: ${reason}`, "error");
@@ -540,10 +562,12 @@ function initSingleAccountTab() {
                 appendTerminalLog(`[AUTH OK] Đích ${payload.username} hợp lệ, Latency: ${data.latency_ms}ms`, "success");
             } else {
                 CyberAudio.playError();
-                const reason = data.provider_hint || data.error_reason || (data.detail || "Sai mật khẩu hoặc chưa bật IMAP");
+                const detail = data.error_reason || data.detail || "Sai mật khẩu hoặc chưa bật IMAP";
+                const hintSuffix = data.provider_hint && data.provider_hint !== detail ? ` — ${data.provider_hint}` : "";
+                const reason = detail + hintSuffix;
                 btn.textContent = "✗ Không Hợp Lệ";
                 if (hint) {
-                    hint.innerHTML = `<span style="color:var(--danger-text); font-weight:600;">✗ Thất bại: ${reason}</span>`;
+                    hint.innerHTML = `<span style="color:var(--danger-text); font-weight:600;">✗ Thất bại: ${escapeHtml(reason)}</span>`;
                 }
                 showToast(`Thất bại: ${reason}`, "error");
                 appendTerminalLog(`[AUTH FAILED] Đích ${payload.username} thất bại: ${reason}`, "error");
@@ -1196,11 +1220,7 @@ function initDropZone() {
                         source_host: srcHost,
                         source_port: srcPort,
                         source_ssl: srcSsl,
-                        source_auth_type: document.getElementById("batchSrcAuthType")?.value || "PLAIN",
-                        source_tenant_id: document.getElementById("batchSrcTenantId")?.value.trim() || null,
-                        source_client_id: document.getElementById("batchSrcClientId")?.value.trim() || null,
-                        source_client_secret: document.getElementById("batchSrcClientSecret")?.value.trim() || null,
-                        source_oauth2_token: document.getElementById("batchSrcOauth2Token")?.value.trim() || null,
+                        ...buildBatchOAuthFields("batchSrc", "source"),
                         accounts: parsedCsvData,
                     }),
                 });
@@ -1268,19 +1288,11 @@ function initDropZone() {
                         source_host: srcHost,
                         source_port: srcPort,
                         source_ssl: srcSsl,
-                        source_auth_type: document.getElementById("batchSrcAuthType")?.value || "PLAIN",
-                        source_tenant_id: document.getElementById("batchSrcTenantId")?.value.trim() || null,
-                        source_client_id: document.getElementById("batchSrcClientId")?.value.trim() || null,
-                        source_client_secret: document.getElementById("batchSrcClientSecret")?.value.trim() || null,
-                        source_oauth2_token: document.getElementById("batchSrcOauth2Token")?.value.trim() || null,
+                        ...buildBatchOAuthFields("batchSrc", "source"),
                         dest_host: dstHost,
                         dest_port: dstPort,
                         dest_ssl: dstSsl,
-                        dest_auth_type: document.getElementById("batchDstAuthType")?.value || "PLAIN",
-                        dest_tenant_id: document.getElementById("batchDstTenantId")?.value.trim() || null,
-                        dest_client_id: document.getElementById("batchDstClientId")?.value.trim() || null,
-                        dest_client_secret: document.getElementById("batchDstClientSecret")?.value.trim() || null,
-                        dest_oauth2_token: document.getElementById("batchDstOauth2Token")?.value.trim() || null,
+                        ...buildBatchOAuthFields("batchDst", "dest"),
                         accounts: parsedCsvData,
                         sanitize_accents: sanitizeAccents,
                         batch_delay_ms: 50,
@@ -2907,11 +2919,7 @@ async function runBatchAuthCheck() {
             source_host: host,
             source_port: port,
             source_ssl: ssl,
-            source_auth_type: document.getElementById("batchAuthType")?.value || "PLAIN",
-            source_tenant_id: document.getElementById("batchAuthTenantId")?.value.trim() || null,
-            source_client_id: document.getElementById("batchAuthClientId")?.value.trim() || null,
-            source_client_secret: document.getElementById("batchAuthClientSecret")?.value.trim() || null,
-            source_oauth2_token: document.getElementById("batchAuthOauth2Token")?.value.trim() || null,
+            ...buildBatchOAuthFields("batchAuth", "source"),
             accounts: parsedAuthCsvData.map(r => ({
                 email: r.email,
                 password: r.password
@@ -3475,11 +3483,7 @@ function initScanStorageTab() {
                         source_host: host,
                         source_port: port,
                         source_ssl: ssl,
-                        source_auth_type: document.getElementById("scanBatchAuthType")?.value || "PLAIN",
-                        source_tenant_id: document.getElementById("scanBatchTenantId")?.value.trim() || null,
-                        source_client_id: document.getElementById("scanBatchClientId")?.value.trim() || null,
-                        source_client_secret: document.getElementById("scanBatchClientSecret")?.value.trim() || null,
-                        source_oauth2_token: document.getElementById("scanBatchOauth2Token")?.value.trim() || null,
+                        ...buildBatchOAuthFields("scanBatch", "source"),
                         accounts: accounts
                     })
                 });

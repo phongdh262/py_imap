@@ -28,7 +28,9 @@ class AccountCredentials(BaseModel):
         """Returns True if OAuth2 authentication should be used."""
         if self.auth_type == AuthType.XOAUTH2:
             return True
-        if self.oauth2_token:
+        if self.password:
+            return False
+        if self.oauth2_token and self.oauth2_token.strip():
             return True
         if self.tenant_id and self.client_id and self.client_secret:
             return True
@@ -44,7 +46,7 @@ class AccountCredentials(BaseModel):
                 or (self.tenant_id and self.client_id and self.client_secret)
                 or (self.client_id and self.refresh_token)
             )
-        return bool(self.password and self.password.strip())
+        return bool(self.password)
 
 
 class FolderRole(str, Enum):
